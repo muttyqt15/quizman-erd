@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>QuizMAN — ERD</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { overflow: hidden; background: #0d1117; }
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&display=swap');
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script type="text/babel">
+const { useState } = React;
+
+const schema = {
+  users: {
+    label: "users",
+    color: "#6366f1",
+    x: 40, y: 40,
+    fields: [
+      { name: "id", type: "uuid", pk: true },
+      { name: "email", type: "varchar(255)", unique: true },
+      { name: "password_hash", type: "text" },
+      { name: "full_name", type: "varchar(255)" },
+      { name: "role", type: "enum(admin,teacher,student,principal,staff)" },
+      { name: "is_active", type: "boolean", default: "true" },
+      { name: "created_at", type: "timestamptz" },
+      { name: "deleted_at", type: "timestamptz", nullable: true },
+    ],
+  },
+  classes: {
+    label: "classes",
+    color: "#0ea5e9",
+    x: 440, y: 40,
+    fields: [
+      { name: "id", type: "uuid", pk: true },
+      { name: "name", type: "varchar(100)" },
+      { name: "grade_level", type: "varchar(20)" },
+      { name: "academic_year", type: "varchar(20)" },
+      { name: "created_by", type: "uuid", fk: "users.id" },
+      { name: "created_at", type: "timestamptz" },
+    ],
+  },
+  class_students: {
+    label: "class_students",
+    color: "#0ea5e9",
+    x: 440, y: 360,
+    fields: [
+      { name: "id", type: "uuid", pk: true },
+      { name: "class_id", type: "uuid", fk: "classes.id" },
+      { name: "student_id", type: "uuid", fk: "users.id" },
+      { name: "joined_at", type: "timestamptz" },
+    ],
+  },
+  question_banks: {
+    label: "question_banks",
+    color: "#10b981",
+    x: 840, y: 40,
+    fields: [
+      { name: "id", type: "uuid", pk: true },
+      { name: "name", type: "varchar(255)" },
+      { name: "subject", type: "varchar(100)" },
+      { name: "description", type: "text", nullable: true },
+      { name: "created_by", type: "uuid", fk: "users.id" },
+      { name: "created_at", type: "timestamptz" },
+    ],
+  },
+  questions: {
+    label: "questions",
+    color: "#10b981",
+    x: 840, y: 320,
+    fields: [
+      { name: "id", type: "uuid", pk: true },
+      { name: "bank_id", type: "uuid", fk: "question_banks.id" },
+      { name: "type", type: "enum(multiple_choice,short_answer,essay)" },
+      { name: "content", type: "text" },
+      { name: "image_url", type: "text", nullable: true },
+      { name: "difficulty", type: "enum(easy,medium,hard)" },
+      { name: "score_weight", type: "numeric(5,2)", default: "1" },
+      { name: "tags", type: "text[]", nullable: true },
+      { name: "created_by", type: "uuid", fk: "users.id" },
+      { name: "created_at", type: "timestamptz" },
+    ],
+  },
+  question_options: {
+    label: "question_options",
+    color: "#10b981",
+    x: 840, y: 660,
+    fields: [
+      { name: "id", type: "uuid", pk: true },
+      { name: "question_id", type: "uuid", fk: "questions.id" },
+      { name: "label", type: "varchar(5)" },
+      { name: "content", type: "text" },
+      { name: "image_url", type: "text", nullable: true },
+      { name: "is_correct", type: "boolean", default: "false" },
+    ],
+  },
+  quizzes: {
+    label: "quizzes",
+    color: "#f59e0b",
+    x: 40, y: 380,
+    fields: [
+      { name: "id", type: "uuid", pk: true },
+      { name: "title", type: "varchar(255)" },
+      { name: "description", type: "text", nullable: true },
+      { name: "status", type: "enum(draft,published)" },
+      { name: "duration_minutes", type: "integer" },
+      { name: "start_time", type: "timestamptz" },
+      { name: "end_time", type: "timestamptz" },
+      { name: "randomize_questions", type: "boolean", default: "false" },
+      { name: "randomize_options", type: "boolean", default: "false" },
+      { name: "access_token", type: "varchar(64)", nullable: true },
+      { name: "created_by", type: "uuid", fk: "users.id" },
+      { name: "created_at", type: "timestamptz" },
+    ],
+  },
+  quiz_questions: {
+    label: "quiz_questions",
+    color: "#f59e0b",
+    x: 440, y: 600,
+    fields: [
+      { name: "id", type: "uuid", pk: true },
+      { name: "quiz_id", type: "uuid", fk: "quizzes.id" },
+      { name: "question_id", type: "uuid", fk: "questions.id" },
+      { name: "order_index", type: "integer", nullable: true },
+    ],
+  },
+  quiz_classes: {
+    label: "quiz_classes",
+    color: "#f59e0b",
+    x: 40, y: 700,
+    fields: [
+      { name: "id", type: "uuid", pk: true },
+      { name: "quiz_id", type: "uuid", fk: "quizzes.id" },
+      { name: "class_id", type: "uuid", fk: "classes.id" },
+    ],
+  },
+  quiz_attempts: {
+    label: "quiz_attempts",
+    color: "#ef4444",
+    x: 1260, y: 40,
+    fields: [
+      { name: "id", type: "uuid", pk: true },
+      { name: "quiz_id", type: "uuid", fk: "quizzes.id" },
+      { name: "student_id", type: "uuid", fk: "users.id" },
+      { name: "status", type: "enum(not_started,in_progress,submitted)" },
+      { name: "started_at", type: "timestamptz", nullable: true },
+      { name: "submitted_at", type: "timestamptz", nullable: true },
+      { name: "device_fingerprint", type: "text", nullable: true },
+      { name: "total_score", type: "numeric(6,2)", nullable: true },
+      { name: "is_score_released", type: "boolean", default: "false" },
+    ],
+  },
+  attempt_answers: {
+    label: "attempt_answers",
+    color: "#ef4444",
+    x: 1260, y: 380,
+    fields: [
+      { name: "id", type: "uuid", pk: true },
+      { name: "attempt_id", type: "uuid", fk: "quiz_attempts.id" },
+      { name: "question_id", type: "uuid", fk: "questions.id" },
+      { name: "selected_option_id", type: "uuid", fk: "question_options.id", nullable: true },
+      { name: "text_answer", type: "text", nullable: true },
+      { name: "auto_score", type: "numeric(5,2)", nullable: true },
+      { name: "manual_score", type: "numeric(5,2)", nullable: true },
+      { name: "answered_at", type: "timestamptz" },
+    ],
+  },
+  tab_switch_logs: {
+    label: "tab_switch_logs",
+    color: "#ef4444",
+    x: 1260, y: 700,
+    fields: [
+      { name: "id", type: "uuid", pk: true },
+      { name: "attempt_id", type: "uuid", fk: "quiz_attempts.id" },
+      { name: "event_type", type: "enum(tab_switch,window_blur,window_minimize)" },
+      { name: "occurred_at", type: "timestamptz" },
+    ],
+  },
+};
+
+const edges = [
+  { from: "users", to: "classes", label: "creates" },
+  { from: "classes", to: "class_students" },
+  { from: "users", to: "class_students", label: "enrolled as" },
+  { from: "users", to: "question_banks", label: "creates" },
+  { from: "question_banks", to: "questions" },
+  { from: "users", to: "questions", label: "creates" },
+  { from: "questions", to: "question_options" },
+  { from: "users", to: "quizzes", label: "creates" },
+  { from: "quizzes", to: "quiz_questions" },
+  { from: "questions", to: "quiz_questions" },
+  { from: "quizzes", to: "quiz_classes" },
+  { from: "classes", to: "quiz_classes" },
+  { from: "quizzes", to: "quiz_attempts" },
+  { from: "users", to: "quiz_attempts", label: "submits" },
+  { from: "quiz_attempts", to: "attempt_answers" },
+  { from: "questions", to: "attempt_answers" },
+  { from: "question_options", to: "attempt_answers" },
+  { from: "quiz_attempts", to: "tab_switch_logs" },
+];
+
+const TABLE_W = 280;
+const ROW_H = 22;
+const HEADER_H = 36;
+
+function tableHeight(table) {
+  return HEADER_H + table.fields.length * ROW_H + 8;
+}
+
+function getEdgePoints(a, b) {
+  const ax = a.x, ay = a.y, aw = TABLE_W, ah = tableHeight(a);
+  const bx = b.x, by = b.y, bw = TABLE_W, bh = tableHeight(b);
+  const acx = ax + aw / 2, acy = ay + ah / 2;
+  const bcx = bx + bw / 2, bcy = by + bh / 2;
+  const dx = bcx - acx;
+  const dy = bcy - acy;
+  let x1, y1, x2, y2;
+  if (Math.abs(dx) > Math.abs(dy)) {
+    x1 = dx > 0 ? ax + aw : ax;
+    y1 = acy;
+    x2 = dx > 0 ? bx : bx + bw;
+    y2 = bcy;
+  } else {
+    x1 = acx;
+    y1 = dy > 0 ? ay + ah : ay;
+    x2 = bcx;
+    y2 = dy > 0 ? by : by + bh;
+  }
+  return { x1, y1, x2, y2 };
+}
+
+function App() {
+  const [hoveredTable, setHoveredTable] = useState(null);
+  const [selectedTable, setSelectedTable] = useState(null);
+  const [positions, setPositions] = useState(() =>
+    Object.fromEntries(Object.entries(schema).map(([k, v]) => [k, { x: v.x, y: v.y }]))
+  );
+  const [dragging, setDragging] = useState(null);
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [isPanning, setIsPanning] = useState(false);
+  const [panStart, setPanStart] = useState({ x: 0, y: 0 });
+  const [zoom, setZoom] = useState(0.72);
+
+  const activeTable = selectedTable || hoveredTable;
+
+  const tables = Object.fromEntries(
+    Object.entries(schema).map(([k, v]) => [k, { ...v, x: positions[k].x, y: positions[k].y }])
+  );
+
+  function onMouseDownTable(e, key) {
+    e.stopPropagation();
+    setDragging(key);
+    setSelectedTable(key);
+    setOffset({ x: e.clientX / zoom - positions[key].x, y: e.clientY / zoom - positions[key].y });
+  }
+
+  function onMouseDownCanvas(e) {
+    if (dragging) return;
+    setIsPanning(true);
+    setPanStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
+    setSelectedTable(null);
+  }
+
+  function onMouseMove(e) {
+    if (dragging) {
+      const nx = e.clientX / zoom - offset.x;
+      const ny = e.clientY / zoom - offset.y;
+      setPositions(p => ({ ...p, [dragging]: { x: nx, y: ny } }));
+    } else if (isPanning) {
+      setPan({ x: e.clientX - panStart.x, y: e.clientY - panStart.y });
+    }
+  }
+
+  function onMouseUp() {
+    setDragging(null);
+    setIsPanning(false);
+  }
+
+  function onWheel(e) {
+    e.preventDefault();
+    setZoom(z => Math.min(2, Math.max(0.3, z - e.deltaY * 0.001)));
+  }
+
+  const colorGroups = [
+    { label: "Auth & Users", color: "#6366f1" },
+    { label: "Classes & Roster", color: "#0ea5e9" },
+    { label: "Question Bank", color: "#10b981" },
+    { label: "Quiz Config", color: "#f59e0b" },
+    { label: "Attempts & Monitoring", color: "#ef4444" },
+  ];
+
+  return (
+    <div
+      style={{
+        width: "100vw", height: "100vh", overflow: "hidden",
+        background: "#0d1117", fontFamily: "'DM Mono', 'Fira Code', monospace",
+        cursor: dragging ? "grabbing" : isPanning ? "grabbing" : "default",
+        userSelect: "none", position: "relative",
+      }}
+      onMouseMove={onMouseMove}
+      onMouseUp={onMouseUp}
+      onWheel={onWheel}
+    >
+      <div style={{
+        position: "absolute", top: 0, left: 0, right: 0, zIndex: 10,
+        display: "flex", alignItems: "center", justifyContent: "space-between",
+        padding: "12px 20px",
+        background: "rgba(13,17,23,0.92)",
+        borderBottom: "1px solid #21262d",
+        backdropFilter: "blur(8px)",
+      }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <div style={{
+            background: "linear-gradient(135deg, #6366f1, #f59e0b)",
+            borderRadius: 6, width: 28, height: 28,
+            display: "flex", alignItems: "center", justifyContent: "center",
+            fontSize: 13, fontWeight: 700, color: "#fff",
+          }}>Q</div>
+          <div>
+            <div style={{ color: "#e6edf3", fontSize: 14, fontWeight: 600, letterSpacing: 0.5 }}>QuizMAN — Entity Relationship Diagram</div>
+            <div style={{ color: "#7d8590", fontSize: 11 }}>MAN 2 Jakarta &middot; {Object.keys(schema).length} tables &middot; {edges.length} relations</div>
+          </div>
+        </div>
+        <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
+          {colorGroups.map(g => (
+            <div key={g.label} style={{ display: "flex", alignItems: "center", gap: 5 }}>
+              <div style={{ width: 8, height: 8, borderRadius: 2, background: g.color }} />
+              <span style={{ color: "#7d8590", fontSize: 10 }}>{g.label}</span>
+            </div>
+          ))}
+          <div style={{ color: "#7d8590", fontSize: 10, marginLeft: 8 }}>
+            Drag tables &middot; Scroll to zoom &middot; Pan canvas
+          </div>
+        </div>
+      </div>
+
+      <div
+        style={{ position: "absolute", inset: 0, top: 52, cursor: isPanning ? "grabbing" : "grab" }}
+        onMouseDown={onMouseDownCanvas}
+      >
+        <svg width="100%" height="100%" style={{ position: "absolute", inset: 0 }}>
+          <defs>
+            <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"
+              patternTransform={"translate(" + (pan.x % 32) + "," + (pan.y % 32) + ")"}>
+              <circle cx="1" cy="1" r="0.8" fill="#21262d" />
+            </pattern>
+            <marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+              <path d="M0,0 L0,6 L6,3 z" fill="#30363d" />
+            </marker>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#grid)" />
+
+          <g transform={"translate(" + pan.x + "," + pan.y + ") scale(" + zoom + ")"}>
+            {edges.map((edge, i) => {
+              const a = tables[edge.from];
+              const b = tables[edge.to];
+              if (!a || !b) return null;
+              const { x1, y1, x2, y2 } = getEdgePoints(a, b);
+              const isActive = activeTable === edge.from || activeTable === edge.to;
+              const mx = (x1 + x2) / 2;
+              const my = (y1 + y2) / 2;
+              return (
+                <g key={i}>
+                  <line
+                    x1={x1} y1={y1} x2={x2} y2={y2}
+                    stroke={isActive ? "#6366f1" : "#2d333b"}
+                    strokeWidth={isActive ? 1.5 : 1}
+                    strokeDasharray={isActive ? "none" : "4 3"}
+                    markerEnd="url(#arrow)"
+                    opacity={isActive ? 1 : 0.5}
+                  />
+                  {edge.label && isActive && (
+                    <text x={mx} y={my - 4} textAnchor="middle" fill="#7d8590" fontSize={9} fontFamily="monospace">
+                      {edge.label}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+
+            {Object.entries(tables).map(([key, table]) => {
+              const h = tableHeight(table);
+              const isActive = activeTable === key;
+              return (
+                <g key={key}
+                  transform={"translate(" + table.x + "," + table.y + ")"}
+                  style={{ cursor: "grab" }}
+                  onMouseDown={e => onMouseDownTable(e, key)}
+                  onMouseEnter={() => setHoveredTable(key)}
+                  onMouseLeave={() => setHoveredTable(null)}
+                >
+                  <rect x={3} y={3} width={TABLE_W} height={h} rx={6} fill="rgba(0,0,0,0.4)" />
+                  <rect x={0} y={0} width={TABLE_W} height={h} rx={6}
+                    fill="#161b22"
+                    stroke={isActive ? table.color : "#21262d"}
+                    strokeWidth={isActive ? 1.5 : 1}
+                  />
+                  <rect x={0} y={0} width={TABLE_W} height={HEADER_H} rx={6} fill={table.color + "22"} />
+                  <rect x={0} y={HEADER_H - 8} width={TABLE_W} height={8} fill={table.color + "22"} />
+                  <rect x={0} y={0} width={4} height={HEADER_H} rx={2} fill={table.color} />
+                  <text x={14} y={HEADER_H / 2 + 5} fill={table.color} fontSize={12} fontWeight="700" fontFamily="monospace">
+                    {table.label}
+                  </text>
+
+                  {table.fields.map((f, fi) => {
+                    const fy = HEADER_H + 4 + fi * ROW_H;
+                    const isPK = f.pk;
+                    const isFK = !!f.fk;
+                    return (
+                      <g key={f.name}>
+                        <rect x={0} y={fy} width={TABLE_W} height={ROW_H}
+                          fill={fi % 2 === 0 ? "transparent" : "#0d1117"} />
+                        {isPK && <text x={8} y={fy + 14} fill="#f59e0b" fontSize={8} fontWeight="700">PK</text>}
+                        {isFK && !isPK && <text x={8} y={fy + 14} fill="#6366f1" fontSize={8} fontWeight="700">FK</text>}
+                        <text x={28} y={fy + 14}
+                          fill={isPK ? "#f59e0b" : isFK ? "#818cf8" : "#c9d1d9"}
+                          fontSize={10} fontFamily="monospace">
+                          {f.name}{f.nullable ? " ?" : ""}
+                        </text>
+                        <text x={TABLE_W - 6} y={fy + 14} textAnchor="end"
+                          fill="#7d8590" fontSize={9} fontFamily="monospace">
+                          {f.type}
+                        </text>
+                      </g>
+                    );
+                  })}
+                </g>
+              );
+            })}
+          </g>
+        </svg>
+      </div>
+
+      {selectedTable && (
+        <div style={{
+          position: "absolute", bottom: 16, right: 16, zIndex: 20,
+          background: "#161b22", border: "1px solid " + schema[selectedTable].color + "44",
+          borderRadius: 8, padding: "14px 16px", minWidth: 260, maxWidth: 320,
+          boxShadow: "0 8px 32px rgba(0,0,0,0.5)",
+        }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
+            <div style={{ width: 8, height: 8, borderRadius: 2, background: schema[selectedTable].color }} />
+            <span style={{ color: schema[selectedTable].color, fontSize: 13, fontWeight: 700, fontFamily: "monospace" }}>
+              {schema[selectedTable].label}
+            </span>
+            <button
+              onClick={() => setSelectedTable(null)}
+              style={{ marginLeft: "auto", background: "none", border: "none", color: "#7d8590", cursor: "pointer", fontSize: 14 }}>
+              x
+            </button>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+            {schema[selectedTable].fields.map(f => (
+              <div key={f.name} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "2px 0" }}>
+                <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                  {f.pk && <span style={{ fontSize: 8, background: "#f59e0b22", color: "#f59e0b", padding: "0 3px", borderRadius: 2 }}>PK</span>}
+                  {f.fk && !f.pk && <span style={{ fontSize: 8, background: "#6366f122", color: "#818cf8", padding: "0 3px", borderRadius: 2 }}>FK</span>}
+                  <span style={{ color: "#c9d1d9", fontSize: 11, fontFamily: "monospace" }}>{f.name}</span>
+                  {f.nullable && <span style={{ color: "#7d8590", fontSize: 9 }}>nullable</span>}
+                </div>
+                <span style={{ color: "#7d8590", fontSize: 10, fontFamily: "monospace" }}>{f.type}</span>
+              </div>
+            ))}
+          </div>
+          {(() => {
+            const related = edges.filter(e => e.from === selectedTable || e.to === selectedTable);
+            return related.length > 0 ? (
+              <div style={{ marginTop: 10, borderTop: "1px solid #21262d", paddingTop: 8 }}>
+                <div style={{ color: "#7d8590", fontSize: 10, marginBottom: 4 }}>RELATIONS</div>
+                {related.map((e, i) => (
+                  <div key={i} style={{ color: "#7d8590", fontSize: 10, fontFamily: "monospace" }}>
+                    {e.from === selectedTable
+                      ? <span><span style={{ color: "#6366f1" }}>{e.from}</span> &rarr; {e.to}</span>
+                      : <span>{e.from} &rarr; <span style={{ color: "#6366f1" }}>{e.to}</span></span>
+                    }
+                    {e.label && <span style={{ color: "#f59e0b", marginLeft: 4 }}>({e.label})</span>}
+                  </div>
+                ))}
+              </div>
+            ) : null;
+          })()}
+        </div>
+      )}
+
+      <div style={{
+        position: "absolute", bottom: 16, left: 16, zIndex: 20,
+        display: "flex", flexDirection: "column", gap: 4,
+      }}>
+        <button
+          onClick={() => setZoom(z => Math.min(2, Math.max(0.3, z + 0.1)))}
+          style={{
+            background: "#161b22", border: "1px solid #21262d", borderRadius: 4,
+            color: "#c9d1d9", width: 28, height: 28, cursor: "pointer", fontSize: 14,
+            display: "flex", alignItems: "center", justifyContent: "center",
+          }}>+</button>
+        <button
+          onClick={() => setZoom(z => Math.min(2, Math.max(0.3, z - 0.1)))}
+          style={{
+            background: "#161b22", border: "1px solid #21262d", borderRadius: 4,
+            color: "#c9d1d9", width: 28, height: 28, cursor: "pointer", fontSize: 14,
+            display: "flex", alignItems: "center", justifyContent: "center",
+          }}>-</button>
+        <button
+          onClick={() => { setZoom(0.72); setPan({ x: 0, y: 0 }); }}
+          style={{
+            background: "#161b22", border: "1px solid #21262d", borderRadius: 4,
+            color: "#7d8590", width: 28, height: 28, cursor: "pointer", fontSize: 9,
+            display: "flex", alignItems: "center", justifyContent: "center",
+          }}>RST</button>
+        <div style={{ color: "#7d8590", fontSize: 9, textAlign: "center" }}>{Math.round(zoom * 100)}%</div>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
